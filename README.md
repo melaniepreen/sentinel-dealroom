@@ -1,6 +1,6 @@
-# XYZ Capital | Portfolio Sentinel
+# XGBoost Prediction if they should invest in company in their portfolio for XYZ Capital
 
-AI built a portfolio intelligence dashboard using the Dealroom API to surface high-potential companies within an investor’s existing portfolio, helping VC teams identify opportunities to commit an early ticket at a potential discount and participate in the next raise. The dashboard shows priority signals, peer comparisons and model-training results, with XGBoost (highly efficient machine learning algorithm that builds a chain of decision trees to solve complex problems) estimating fundraising likelihood over 3, 6 and 9 months using API data on funding-round dates, amounts and stages, headcount, monthly web traffic, UK industry venture funding, and founders’ previous startups and universities, alongside derived features for round spacing, time since the last raise and relative industry position.
+I build a portfolio intelligence dashboard using the Dealroom API to surface high-potential companies within an investor’s existing portfolio, helping VC teams identify opportunities to commit an early ticket at a potential discount and participate in the next raise. The dashboard shows priority signals, peer comparisons and model-training results, with XGBoost (industry standard) estimating fundraising likelihood over 3, 6 and 9 months using API data on funding-round dates, amounts and stages, headcount, monthly web traffic, UK industry venture funding, and founders’ previous startups and universities, alongside derived features for round spacing, time since the last raise and relative industry position.
 
 ## What it looks like
 
