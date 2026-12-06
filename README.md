@@ -1,32 +1,78 @@
-# XGBoost Prediction if they should invest in company in their portfolio for XYZ Capital
+# Sentinel
 
-I build a portfolio intelligence dashboard using the Dealroom API to surface high-potential companies within an investor’s existing portfolio, helping VC teams identify opportunities to commit an early ticket at a potential discount and participate in the next raise. The dashboard shows priority signals, peer comparisons and model-training results, with XGBoost (industry standard) estimating fundraising likelihood over 3, 6 and 9 months using API data on funding-round dates, amounts and stages, headcount, monthly web traffic, UK industry venture funding, and founders’ previous startups and universities, alongside derived features for round spacing, time since the last raise and relative industry position.
+Portfolio intelligence for VC teams. Sentinel imports company data from the Dealroom API, trains an XGBoost model to estimate whether a standardised next funding stage appears in 3, 6 or 9 months, and shows those signals in a dashboard — or withholds them when validation fails.
+
+The live scores are experimental fundraising-stage signals, not a recommendation to invest, a prediction of any cash raise, or a measure of company quality.
+
+## Features
+
+- Live Dealroom import for a pinned portfolio (identity, rounds, optional filings, traffic, team, headcount).
+- A bounded UK training cohort used only for funding-history features — current founder and traction fields do not leak into historical training rows.
+- XGBoost model `xgboost-dealroom-live-v2` with a logistic calibrator and explicit temporal splits.
+- Dashboard and REST API, plus `POST /mcp` tools that read stored rows and never hold the Dealroom client secret.
+- Scores are withheld unless held-out metrics beat a prevalence baseline, calibration is monotonic, and the company's stage has enough training support. Non-UK holdings are withheld because training is UK-only.
+- A clearly labelled synthetic demo company (Asterion Quantum) so the UI can be walked through when live scores are unavailable.
+- Docker Compose for Postgres 16 + the API. Sync and training stay as separate commands.
 
 ## What it looks like
 
-The next-raise card leads with one company. Asterion Quantum is a synthetic demo, labelled as such, and is not one of the live holdings.
+![Next-raise signal for the synthetic Asterion Quantum demo](docs/screenshots/next-raise-signal.png)
 
-![Next-raise signal for the synthetic Asterion Quantum demo, 87 percent within 3 months](docs/screenshots/next-raise-signal.png)
+![Portfolio table with the demo company and live holdings](docs/screenshots/portfolio.png)
 
-The portfolio table lists the live holdings beside that demo. A dash means the live score is withheld.
+![Company detail with 3-month and 6-month scores](docs/screenshots/company-detail.png)
 
-![Portfolio table with Asterion Quantum at 87 percent and live holdings showing unavailable signals](docs/screenshots/portfolio.png)
-
-Opening the demo shows the 3-month and 6-month XGBoost scores and the features that pushed the 3-month signal up.
-
-![Asterion Quantum detail with 87 percent at 3 months and 94 percent at 6 months](docs/screenshots/company-detail.png)
-
-A live company detail charts headcount and website visits against the global peer median. Periods with fewer than five reporting peers are left blank.
-
-![Headcount and website-visit charts against the peer median](docs/screenshots/peer-growth.png)
+![Headcount and website visits against the peer median](docs/screenshots/peer-growth.png)
 
 ## Architecture
 
-Dealroom is read during import. PostgreSQL is the system of record after that. The dashboard, REST paths, and MCP read stored rows and do not call Dealroom when someone asks a question.
+Dealroom is read during import. PostgreSQL is the system of record after that. The dashboard, REST paths, and MCP tools read stored rows and do not call Dealroom when someone asks a question.
 
-`sentinel/dealroom.py` is the only module that knows Dealroom URLs. `python -m sentinel.sync` runs `sentinel.live_sync`, which checks each holding against its pinned domain and UUID, then writes company, round, filing, traffic, team, and headcount rows. `python -m sentinel.pipeline` fits `xgboost-dealroom-live-v2` in `sentinel/real_model.py` on funding history from a separate UK cohort, and writes predictions and alerts. `uvicorn sentinel.api:app` serves the page, REST, and `POST /mcp` from that database. A model connected through MCP receives those tool results. It does not hold the Dealroom client secret and does not query the vendor API.
+`sentinel/dealroom.py` is the only module that knows Dealroom URLs. `python -m sentinel.sync` verifies each holding, then writes company, round, filing, traffic, team, and headcount rows. `python -m sentinel.pipeline` fits the live model in `sentinel/real_model.py` and writes predictions and alerts. `uvicorn sentinel.api:app` serves the page, REST, and `POST /mcp`.
 
-Docker Compose starts Postgres 16 and the same API process. The web process creates tables only. Sync and the pipeline stay separate commands, so starting the server does not train a model or load demo rows.
+## Tech stack
+
+- Python, FastAPI, Uvicorn, Pydantic
+- PostgreSQL via psycopg
+- XGBoost, scikit-learn, NumPy
+- Docker Compose (Postgres 16 + API)
+- pytest (`SKIP_DB=1 pytest -q` for tests that do not touch the portfolio database)
+- Dealroom beta API (`https://api.beta.dealroom.app`)
+
+## How to run
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+Set Dealroom credentials and `DATABASE_URL` in `.env`. Keep this file private.
+
+```bash
+# option A — local Postgres
+python -m sentinel.sync
+python -m sentinel.pipeline
+.venv/bin/uvicorn sentinel.api:app --host 127.0.0.1 --port 8001
+
+# option B — Compose starts the database and API on port 8000
+# still run sync and pipeline yourself; starting the server does not train a model
+docker compose up --build
+```
+
+Demo / fixture mode (synthetic data only — never run against a real imported portfolio):
+
+```bash
+python -m sentinel.pipeline --fixture
+```
+
+Tests:
+
+```bash
+SKIP_DB=1 pytest -q
+```
+
+Peer benchmark snapshot (optional): `.venv/bin/python -m sentinel.peer_sync`
 
 ## Dealroom API
 
@@ -132,3 +178,7 @@ Credentials are configured locally, never in source. `.gitignore` excludes `.env
 
 ### Global peer benchmarks
 Run `.venv/bin/python -m sentinel.peer_sync` to refresh `sentinel/static/peers.json`. The dashboard reads this snapshot for live company comparisons. Up to 40 candidates per holding are matched globally on Dealroom industry tags and current growth stage (not exact funding round). Holdings and locked records are excluded. Medians require five independent peers with a value in the same period. Annual employee observations retain year precision; traffic retains monthly precision. No forward filling is performed. Missing classifications remain unmatched. This import is separate from the UK fundraising training cohort and does not retrain that model.
+
+## License
+
+No license file is present. Add one if you want others to use the code.
